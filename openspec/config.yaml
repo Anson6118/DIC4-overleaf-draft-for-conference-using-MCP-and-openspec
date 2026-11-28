@@ -1,0 +1,18 @@
+schema: spec-driven
+
+# Project context
+context: |
+  專案：DietSense — 對話式、資料錨定、安全導向的每日熱量攝取 Domain AI Agent（DIC3 提案 → DIC4 會議論文）。
+  DIC4 目標：(1) 把 DietSense 的確定性領域工具以 Model Context Protocol (MCP) server 形式提供；(2) 撰寫 IEEE 會議論文 Overleaf 草稿。
+  所有 artifacts 以繁體中文撰寫，技術名詞保留英文（LLM、MCP、RAG、TDEE、tool call）；論文本身以英文撰寫。
+  核心原則：「LLM 負責理解與協調，領域工具負責計算，規則庫負責安全」—— LLM 不得直接產生熱量數值或醫療建議。
+  未經實測的成效數字一律標示為 Target / Expected，不得寫成已驗證結果；論文只能報告實際跑出的結果（例如 spec conformance tests）。
+  本系統為一般健康管理工具，不提供醫療診斷；孕婦、慢性病、用藥族群與疑似飲食失調者須導向專業人員。
+
+rules:
+  proposal:
+    - 必須說明 Out of scope
+  specs:
+    - Requirement 使用 SHALL / MUST；每個 Scenario 皆需 WHEN 與 THEN
+  tasks:
+    - 每個任務需寫出驗證方式

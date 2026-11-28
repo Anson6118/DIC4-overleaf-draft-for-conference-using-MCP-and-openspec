@@ -1,0 +1,36 @@
+{
+  "transport": "stdio",
+  "startup_ms": 507.5,
+  "tools": {
+    "calc_nutrition": {
+      "n": 100,
+      "median_ms": 0.61,
+      "p95_ms": 0.88,
+      "max_ms": 1.04
+    },
+    "search_food": {
+      "n": 100,
+      "median_ms": 0.71,
+      "p95_ms": 0.96,
+      "max_ms": 1.29
+    },
+    "safety_check": {
+      "n": 100,
+      "median_ms": 0.61,
+      "p95_ms": 0.88,
+      "max_ms": 1.18
+    },
+    "verify_numbers": {
+      "n": 100,
+      "median_ms": 0.73,
+      "p95_ms": 1.03,
+      "max_ms": 1.45
+    }
+  },
+  "env": {
+    "python": "3.11.9",
+    "mcp_sdk": "2.3.0",
+    "os": "Windows 10",
+    "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD"
+  }
+}

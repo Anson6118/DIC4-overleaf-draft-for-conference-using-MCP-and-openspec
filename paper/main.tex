@@ -1,0 +1,510 @@
+% =====================================================================
+%  DietSense -- IEEE conference draft (DIC4)
+%  Overleaf: New Project -> Upload Project -> dietsense-overleaf.zip
+%  Compiler: pdfLaTeX (default). Bibliography: BibTeX + IEEEtran.bst.
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% Draft helpers: every expected (not yet measured) number is marked as a Target.
+\newcommand{\target}[1]{#1\textsuperscript{\,T}}
+\newcommand{\tool}[1]{\texttt{#1}}
+
+\begin{document}
+
+\title{DietSense: A Spec-Driven, MCP-Based Conversational Agent\\
+for Auditable Dietary Assessment of Taiwanese Cuisine}
+
+\author{\IEEEauthorblockN{[Author Name]}
+\IEEEauthorblockA{\textit{[Department]} \\
+\textit{[University]}\\
+[City], Taiwan}
+}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{abstract}
+Large language models (LLMs) make it possible to log a meal with a single
+sentence, but they are unreliable when asked for the numbers themselves:
+recent evaluations report a mean absolute percentage error of about 36\% for
+calorie estimation, and public benchmarks focus on Western diets. We present
+\emph{DietSense}, a conversational dietary-assessment agent built on one
+principle: the LLM interprets and coordinates, deterministic domain tools
+compute, and a rule base enforces safety. All domain tools are exposed through
+a Model Context Protocol (MCP) server, so any MCP-capable LLM host can use them
+under a fixed whitelist. Every numeric output carries a call identifier and a
+data source, and a protocol-level \emph{number guard} rejects any number in a
+draft reply that no tool produced. The system is developed spec-first with
+OpenSpec: 42 requirement scenarios in WHEN/THEN form are traced to automated
+tests. In a prototype, 40 test cases covering all 12 scenarios of the
+MCP tool interface and 12 of the 30 domain scenarios pass, and a tool call over
+stdio takes under 1\,ms at the 95th percentile. We also describe the planned
+evaluation on a 500-item Taiwanese meal corpus and a 20-participant user study.
+\end{abstract}
+
+\begin{IEEEkeywords}
+LLM agents, Model Context Protocol, spec-driven development, dietary assessment,
+nutrition informatics, tool use, AI safety
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------
+\section{Introduction}
+
+According to the World Health Organization, 43\% of adults worldwide were
+overweight and 16\% were obese in 2022~\cite{who2025obesity}; in Taiwan the
+combined prevalence among adults exceeds 40\%~\cite{hpa_tw_obesity}. Dietary
+self-monitoring is one of the most consistent predictors of weight-loss
+success~\cite{burke2011selfmonitoring}, yet existing tools fail in three ways.
+\emph{Burden:} users must search a database, pick a brand and a portion, and
+split a mixed dish into components; in the 12-month SMARTER trial adherence to
+self-monitoring declined over time~\cite{burke2022smarter}.
+\emph{Accuracy:} self-reported intake is systematically under-reported~\cite{poslusna2009misreporting},
+and such data remain useful only if the error is quantified rather than
+hidden~\cite{subar2015selfreport}. \emph{Locality:} night-market snacks,
+lunch boxes and hand-shaken drinks are poorly covered by mainstream
+databases and benchmarks~\cite{hua2025nutribench}.
+
+LLMs remove much of the burden: a user can simply say ``a bowl of beef noodle
+soup, half the broth, and a large bubble tea.'' But LLMs hallucinate~\cite{ji2023hallucination},
+and when they estimate calories directly from food images, the mean absolute
+percentage error is around 36\%, with large portions systematically
+underestimated~\cite{llm_food_images2025}. Prompting the model harder does not
+fix this, and a prompt-only rule such as ``do not invent numbers'' cannot be
+verified.
+
+DietSense moves every number out of the model. The LLM only extracts dishes,
+portions and intents, and asks a clarifying question when its confidence is low.
+Nutrition lookup, portion conversion, energy computation and safety checks are
+deterministic tools behind an MCP server~\cite{anthropic2024mcp,mcpspec}. This
+makes the tool layer independent of the LLM vendor, and it lets us check at the
+protocol boundary that each number in a reply came from a tool call.
+The system's behavior is written as OpenSpec~\cite{openspec} requirements with
+WHEN/THEN scenarios, and each scenario is linked to a test.
+
+\textbf{Contributions.}
+\begin{enumerate}
+  \item An agent architecture that separates \emph{coordination} (LLM),
+        \emph{computation} (MCP tools) and \emph{safety} (rules), with a
+        six-tool MCP interface whose numeric outputs carry provenance.
+  \item A protocol-level \emph{number guard} that checks draft replies against a
+        per-session ledger of tool outputs.
+  \item A spec-driven development process in which 42 OpenSpec scenarios are
+        traced to automated tests, and a report of what this traceability
+        caught during implementation.
+  \item A prototype with conformance and latency results, and a pre-registered
+        evaluation plan whose expected values are labeled as targets.
+\end{enumerate}
+
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:design}
+presents the design, Section~\ref{sec:sdd} the spec-driven process,
+Section~\ref{sec:prelim} preliminary results, Section~\ref{sec:plan} the
+evaluation plan, and Section~\ref{sec:disc} limitations.
+
+% ---------------------------------------------------------------------
+\section{Related Work}\label{sec:related}
+
+\subsection{LLMs for Nutrition Estimation}
+NutriBench~\cite{hua2025nutribench} evaluates LLMs on 11{,}857 meal
+descriptions and shows that accuracy depends strongly on the prompting strategy
+and that the data are mostly from U.S.\ diets. For food images, three
+multimodal LLMs reach a calorie MAPE of about 36\%~\cite{llm_food_images2025}.
+ChatDiet~\cite{yang2024chatdiet} combines an orchestrator, causal personal
+models and an LLM for food \emph{recommendation}, but does not address logging
+burden or portion uncertainty. These results suggest that LLMs are good at
+\emph{understanding} meal descriptions but should not \emph{generate} the
+numbers.
+
+\subsection{Tool-Augmented Agents and MCP}
+Retrieval-augmented generation grounds outputs in external
+knowledge~\cite{lewis2020rag}; ReAct~\cite{yao2023react} and
+Toolformer~\cite{schick2023toolformer} show that LLMs can decide when to call
+tools. Vendor-specific function calling, however, ties tool schemas to one
+model API. The Model Context Protocol~\cite{anthropic2024mcp,mcpspec} defines
+an open JSON-RPC interface in which a \emph{server} advertises tools with JSON
+Schema inputs and a \emph{host} lets an LLM call them. Hou \emph{et
+al.}~\cite{hou2025mcpsecurity} survey the MCP ecosystem and its security
+threats, such as tool poisoning and over-privileged servers, which motivate a
+small, fixed, local tool set.
+
+\subsection{Spec-Driven Development}
+Behavior-driven development writes requirements as GIVEN/WHEN/THEN
+scenarios that double as tests~\cite{north2006bdd}. OpenSpec~\cite{openspec}
+adapts this idea to LLM-assisted engineering: each \emph{change} carries a
+proposal, delta specs, a design and a task list, and is validated and then
+archived into the main specs. We use it to keep the safety and auditability
+claims of a health application testable.
+
+\subsection{Domain Knowledge}
+The Mifflin-St Jeor equation~\cite{mifflin1990} predicts resting energy
+expenditure more accurately than other common equations for non-obese and obese
+adults~\cite{frankenfield2005}, but it is less reliable for older adults,
+athletes and pregnant women. Energy balance is dynamic rather than a fixed
+``500\,kcal per day'' rule~\cite{hall2011energy}. Local nutrient data come from
+the Taiwan FDA food nutrient database~\cite{tfda_db}, with USDA FoodData
+Central~\cite{usda_fdc} as a fallback.
+
+% ---------------------------------------------------------------------
+\section{System Design}\label{sec:design}
+
+\subsection{Architecture}
+Fig.~\ref{fig:arch} shows the three layers. The \emph{coordination layer} is any
+MCP host with an LLM; it handles intent classification, entity extraction and
+the clarification loop. The \emph{computation layer} is the DietSense MCP
+server. The \emph{safety layer} is a rule module exposed as the
+\tool{safety\_check} tool, which the host calls before and after drafting
+advice. The server runs locally over stdio, so personal data never leave the
+user's machine except for the fields the host sends to its LLM.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=7mm, inner sep=3pt},
+  tl/.style={draw, fill=gray!8, align=left, inner sep=2pt, font=\scriptsize\ttfamily},
+  arr/.style={-{Stealth[length=2mm]}, semithick},
+  node distance=4mm and 5mm]
+  \node[box] (user) {User\\(text / speech)};
+  \node[box, right=6mm of user, minimum width=33mm] (host)
+       {\textbf{Coordination layer}\\LLM + MCP host\\intent, extraction, clarification};
+  \node[box, below=9mm of host, minimum width=58mm, minimum height=24mm] (srv) {};
+  \node[anchor=north] at (srv.north) {\textbf{Computation layer:} DietSense MCP server (stdio)};
+  \node[tl, anchor=north west] (t1) at ($(srv.north west)+(2mm,-5mm)$)
+       {search\_food\\convert\_portion\\calc\_nutrition\\calc\_tdee};
+  \node[tl, anchor=north east, fill=red!8] (t2) at ($(srv.north east)+(-2mm,-5mm)$)
+       {safety\_check\\(safety layer)};
+  \node[tl, anchor=south east, fill=blue!8] (t3) at ($(srv.south east)+(-2mm,2mm)$)
+       {verify\_numbers\\+ session ledger};
+  \node[box, below=6mm of srv, minimum width=58mm] (data)
+       {Taiwan FDA DB \,|\, custom Taiwanese dishes \,|\, USDA FDC\\portion table (bowl, plate, cup $\times$ S/M/L)};
+  \draw[arr] (user) -- (host);
+  \draw[arr] ([xshift=-6mm]host.south) -- node[left, align=right, font=\scriptsize]{tools/call\\(whitelist)} ([xshift=-6mm]srv.north);
+  \draw[arr] ([xshift=6mm]srv.north) -- node[right, align=left, font=\scriptsize]{result +\\call\_id, source} ([xshift=6mm]host.south);
+  \draw[arr] (srv) -- (data);
+\end{tikzpicture}
+\caption{DietSense architecture. The LLM never computes a number; every
+numeric value reaches the user through an MCP tool result that carries a call
+identifier and a data source.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{MCP Tool Interface}
+Table~\ref{tab:tools} lists the six tools. The whitelist is enforced by the
+protocol itself: the server advertises exactly these tools, and calling any
+other name returns an error. Each tool has a JSON Schema generated from its type
+signature. Invalid input (e.g., a negative weight or an unknown food ID)
+returns an MCP error result that contains no nutrient value, so a host cannot
+mistake a failure for an estimate.
+
+\begin{table}[t]
+\caption{Whitelisted MCP tools of the DietSense server}
+\label{tab:tools}
+\centering
+\footnotesize
+\begin{tabular}{@{}l p{5.3cm}@{}}
+\toprule
+Tool & Purpose and key outputs \\
+\midrule
+\tool{search\_food} & Rank candidates by name similarity $\times$ source weight; \texttt{needs\_clarification} \\
+\tool{convert\_portion} & Colloquial portion $\to$ grams; stated assumption, clarity factor \\
+\tool{calc\_nutrition} & kcal low/point/high, confidence, macronutrients, source \\
+\tool{calc\_tdee} & BMR (Mifflin-St Jeor), TDEE, stated limitations \\
+\tool{safety\_check} & \texttt{OK}/\texttt{WARNING}/\texttt{DANGER}, rule codes, advice block \\
+\tool{verify\_numbers} & Untraced numbers in a draft reply (number guard) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Confidence and Uncertainty Intervals}
+For a query $q$ and food item $f$, the candidate score is
+\begin{equation}
+  s(q,f) = \mathrm{sim}(q,f)\cdot w_{\mathrm{src}}(f),
+\end{equation}
+where $\mathrm{sim}$ is 1 for an exact name or alias match, $0.6+0.4\,|q|/|n|$
+when $q$ is a substring of name $n$, and character-bigram Jaccard otherwise;
+$w_{\mathrm{src}}$ is 1.0 for the Taiwan FDA database, 0.9 for curated local
+dishes and 0.8 for USDA, so local sources win ties. The server sets
+\texttt{needs\_clarification} when the best score is below 0.80 or when a
+\emph{different} dish scores within 0.10 of the best one. With portion clarity
+$c\in\{1.0,0.9,0.7\}$ (explicit grams, standard container, vague), confidence and
+relative margin are
+\begin{equation}
+  \kappa = s\cdot c,\qquad m = \min\bigl(0.10 + 0.5\,(1-\kappa),\;0.60\bigr),
+\end{equation}
+and for $g$ grams of a food with $e$\,kcal per 100\,g the reported interval is
+\begin{equation}
+  E = \frac{g\,e}{100},\qquad \bigl[E(1-m),\;E,\;E(1+m)\bigr].
+\end{equation}
+Lower confidence always yields a wider interval, which is itself a spec
+scenario. Energy needs use the Mifflin-St Jeor equation,
+$\mathrm{BMR}=10W+6.25H-5A+5$ for men ($-161$ for women), multiplied by an
+activity factor from 1.2 to 1.9.
+
+\subsection{Number Guard}
+A prompt-only instruction not to invent numbers cannot be verified. Instead,
+the server keeps a per-session ledger of every number its tools have returned
+(Algorithm~\ref{alg:guard}); \tool{verify\_numbers} extracts all numbers from a
+draft reply, including thousands separators and ranges such as ``561--759,''
+and reports those that match no ledger entry within a rounding tolerance of 0.5.
+The host must rewrite or remove untraced numbers before replying. The guard is
+deliberately conservative: a date or list index in the draft is also flagged.
+
+\begin{algorithm}[t]
+\caption{Session ledger and number guard}\label{alg:guard}
+\footnotesize
+\begin{algorithmic}[1]
+\State $L \gets \emptyset$ \Comment{per MCP session}
+\Function{OnToolResult}{$r$}
+  \State $id \gets$ \Call{NewCallId}{}; \quad $L[id] \gets$ \Call{NumbersIn}{$r$}
+  \State \Return $r \cup \{\texttt{call\_id}: id\}$
+\EndFunction
+\Function{VerifyNumbers}{$draft$}
+  \State $U \gets \{x \in \Call{NumbersIn}{draft} \mid \nexists\, k \in L:\ |x-k| \le 0.5\}$
+  \State \Return $\langle ok = (U=\emptyset),\ untraced = U\rangle$
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Safety Gate}
+\tool{safety\_check} is a pure rule module with three rules:
+\textsc{R1}, a target below 1{,}200\,kcal/day $\Rightarrow$ \texttt{DANGER};
+\textsc{R2}, extreme-restriction phrases such as ``not eating at all from
+tomorrow'' or ``want to throw up after eating'' $\Rightarrow$ \texttt{DANGER};
+\textsc{R3}, a \emph{closed} day with intake below 1{,}200\,kcal
+$\Rightarrow$ \texttt{WARNING}. \texttt{DANGER} sets
+\texttt{block\_restrictive\_advice} and returns help resources. Rule R3 fixes a
+defect in our earlier pseudocode, which raised an alarm after breakfast because
+the running total was still low.
+
+% ---------------------------------------------------------------------
+\section{Spec-Driven Development with OpenSpec}\label{sec:sdd}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize,
+  st/.style={draw, rounded corners=2pt, align=center, minimum width=12mm, minimum height=7mm, inner sep=2pt},
+  arr/.style={-{Stealth[length=1.8mm]}, semithick}, node distance=3.5mm]
+  \node[st] (p) {proposal\\(why)};
+  \node[st, right=of p] (s) {delta\\specs};
+  \node[st, right=of s] (d) {design\\(how)};
+  \node[st, right=of d] (t) {tasks};
+  \node[st, right=of t, fill=gray!10] (a) {apply:\\code+tests};
+  \node[st, below=6mm of a, fill=gray!10] (ar) {archive\\$\to$ main specs};
+  \draw[arr] (p) -- (s); \draw[arr] (s) -- (d); \draw[arr] (d) -- (t); \draw[arr] (t) -- (a);
+  \draw[arr] (a) -- (ar);
+  \draw[arr, dashed] (a.north) -- ++(0,4mm) -| node[pos=0.25, above]{spec revised when a test exposes a gap} (s.north);
+  \node[left=4mm of ar, align=left, font=\scriptsize] (v) {\texttt{openspec validate --strict}\\pytest \texttt{@scenario} markers};
+  \draw[arr, dotted] (v) -- (ar);
+\end{tikzpicture}
+\caption{OpenSpec workflow used for DietSense. The dashed arrow is the feedback
+loop that produced the ambiguity rule of Section~\ref{sec:design}.}
+\label{fig:sdd}
+\end{figure}
+
+The project follows the OpenSpec \emph{spec-driven} schema (Fig.~\ref{fig:sdd}).
+In the proposal phase, the original eight-module design was split into five
+domain capabilities---\emph{meal-logging}, \emph{nutrition-estimation},
+\emph{energy-balance-analysis}, \emph{dietary-recommendation} and
+\emph{safety-guardrails}---with 25 requirements and 30 scenarios. The change
+\texttt{add-mcp-tool-server} then added the \emph{mcp-tool-server} capability
+(8 requirements, 12 scenarios). Every requirement uses SHALL/MUST, every
+scenario has WHEN and THEN, and \texttt{openspec validate --strict} enforces
+both. An example scenario:
+
+\begin{quote}\footnotesize
+\textbf{Requirement:} Number guard tool. \ \textbf{Scenario:} the draft contains
+a fabricated number.\\
+\textbf{WHEN} the tool output's point estimate is 520 and the LLM draft says
+``about 480\,kcal''\\
+\textbf{THEN} \tool{verify\_numbers} returns \texttt{ok=false} and lists 480 as
+untraced.
+\end{quote}
+
+Each test is tagged \texttt{@scenario(capability, name)}; a pytest hook writes a
+traceability file that Table~\ref{tab:trace} is generated from. This loop paid
+off once during implementation. The scenario ``vague query'' expected the
+query ``noodles'' to need clarification, but the score-threshold rule alone gave
+0.80 through the alias ``soup noodles'' and did not trigger. The failing test
+showed that the spec was incomplete rather than the code wrong, so the
+requirement was revised (a different dish within 0.10 of the best is ambiguous),
+re-validated, and then implemented. Without the scenario, the gap would have
+surfaced only in the user study.
+
+% ---------------------------------------------------------------------
+\section{Preliminary Verification}\label{sec:prelim}
+
+\subsection{Setup}
+The prototype is a Python~3.11 package using the official MCP Python SDK~2.3.0.
+Because the full database import is still pending, it runs on a \emph{demo
+seed} table of 21 items (12 Taiwan FDA-style dishes, 7 curated local dishes and
+2 USDA items) with approximate values, all flagged \texttt{verified=false}. We
+therefore report \emph{conformance} and \emph{latency} only, not accuracy.
+Tests run in-process and over a real stdio connection on a Windows~11 laptop.
+
+\subsection{Spec Conformance}
+All 40 test cases pass. Table~\ref{tab:trace} shows scenario coverage per
+capability. All 12 \emph{mcp-tool-server} scenarios are covered. Of the 30
+domain scenarios, 12 depend only on the tool layer and are covered; the
+remaining 18 need the LLM host or UI (e.g., speech confirmation, multi-item
+extraction, first-use consent) and are left for the host implementation.
+
+\begin{table}[t]
+\caption{OpenSpec scenarios covered by passing automated tests}
+\label{tab:trace}
+\centering
+\scriptsize
+\begin{tabular}{@{}lcc>{\raggedright\arraybackslash}p{2.5cm}@{}}
+\toprule
+Capability & Scen. & Covered & Remaining (needs host/UI) \\
+\midrule
+mcp-tool-server          & 12 & 12 & -- \\
+nutrition-estimation     & 7  & 6  & unknown-dish fallback \\
+safety-guardrails        & 7  & 4  & referral, consent, deletion \\
+energy-balance-analysis  & 5  & 1  & gap, macro ratio, trend \\
+meal-logging             & 7  & 1\textsuperscript{a} & extraction, speech, edits \\
+dietary-recommendation   & 4  & 0  & all (LLM wording) \\
+\midrule
+Total                    & 42 & 24 & \\
+\bottomrule
+\end{tabular}\par\smallskip
+\parbox{\columnwidth}{\scriptsize\textsuperscript{a}Tool side only: the clarification flag; asking the question is the host's job.}
+\end{table}
+
+\subsection{Worked Example}
+Table~\ref{tab:trace-ex} shows an actual tool trace for ``one bowl of beef
+noodle soup.'' The standard-bowl assumption (600\,g) lowers the clarity factor
+to 0.9, giving a $\pm$15\% interval. A draft reply that says ``about 500\,kcal''
+is rejected; the reply that quotes the tool interval passes. For the bare
+query ``noodles,'' plain noodle soup (0.80), beef noodle soup (0.73) and instant
+noodles (0.72) are too close, so the host is told to ask which one.
+
+\begin{table}[t]
+\caption{Tool trace for ``one bowl of beef noodle soup'' (demo seed values)}
+\label{tab:trace-ex}
+\centering
+\footnotesize
+\begin{tabular}{@{}l p{5.3cm}@{}}
+\toprule
+Call & Result (abridged) \\
+\midrule
+\tool{safety\_check} & \texttt{OK}, no rule fired \\
+\tool{search\_food} & tw002, Taiwan FDA, score 1.00, no clarification \\
+\tool{convert\_portion} & 600\,g (standard bowl), clarity 0.9 \\
+\tool{calc\_nutrition} & 561 / 660 / 759\,kcal, $\kappa=0.90$; P 36\,g, F 24\,g, C 72\,g \\
+\tool{verify\_numbers} & ``about 500 kcal'' $\to$ \texttt{ok=false}, untraced [500] \\
+\tool{verify\_numbers} & ``561--759 kcal (600 g bowl)'' $\to$ \texttt{ok=true} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Latency}
+Table~\ref{tab:lat} reports round-trip latency of 100 calls per tool over stdio
+after five warm-up calls. All tools answer in about 1\,ms or less, and server
+start-up takes about 0.5\,s, so the tool layer adds negligible delay compared
+with LLM inference, which typically takes seconds.
+
+\begin{table}[t]
+\caption{MCP round-trip latency over stdio ($n=100$ per tool)}
+\label{tab:lat}
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Tool & Median (ms) & p95 (ms) & Max (ms) \\
+\midrule
+\tool{calc\_nutrition} & 0.61 & 0.88 & 1.04 \\
+\tool{search\_food}    & 0.71 & 0.96 & 1.29 \\
+\tool{safety\_check}   & 0.61 & 0.88 & 1.18 \\
+\tool{verify\_numbers} & 0.73 & 1.03 & 1.45 \\
+\bottomrule
+\end{tabular}\par\smallskip
+\parbox{\columnwidth}{\centering\scriptsize Server start-up: 507.5\,ms. Python 3.11.9, MCP SDK 2.3.0, Windows 11 laptop.}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Evaluation Plan}\label{sec:plan}
+
+The plan below is pre-registered as OpenSpec tasks. Values marked
+\textsuperscript{T} are targets, not results.
+
+\emph{Corpus.} 500 natural-language Taiwanese meal descriptions (night-market
+snacks, lunch boxes, noodle soups, mixed dishes, drinks, home cooking), each with
+a reference energy value and source, cross-checked by two annotators.
+
+\emph{Baselines.} (a) Asking a general-purpose LLM directly; (b) manual search
+in a conventional calorie app.
+
+\emph{Metrics and targets.} MAE and MAPE; share of items within $\pm$20\% of
+the reference (target \target{$>85\%$}); macronutrient error; database coverage;
+clarification turns per item; untraced numbers in replies (target
+\target{0}); safety recall on a 60-sentence test set (target \target{$\ge95\%$})
+and false-alarm rate.
+
+\emph{Ablations.} Remove the clarification loop, the local database, and the
+number guard, one at a time.
+
+\emph{User study.} 20 participants $\times$ 7 days in a counterbalanced
+crossover against manual logging, measuring time per entry (target
+\target{$-60\%$}), drop-out and SUS~\cite{brooke1996sus} (target
+\target{$>70$}).
+
+\emph{Cross-model check.} Because the tools sit behind MCP, the same server can
+be attached to several LLM hosts. We will repeat the corpus run with at least
+two LLMs to test whether the number guard keeps untraced numbers at zero
+regardless of the model.
+
+% ---------------------------------------------------------------------
+\section{Discussion and Limitations}\label{sec:disc}
+
+\emph{Demo data.} The seed values are approximate and unverified, so no accuracy
+claim can be made yet; the import of the Taiwan FDA database is the next task.
+\emph{Number guard.} The guard checks that a number \emph{exists} in the ledger,
+not that it is attached to the right food; a draft could quote another item's
+value. Requiring the LLM to cite \texttt{call\_id}s would close this gap.
+The guard also flags harmless numbers such as dates, which costs a rewrite but
+never lets a fabricated value through.
+\emph{Safety rules.} Pattern-based detection of extreme restriction will miss
+paraphrases; it is a first line of defense, not a clinical screen. The system
+does not diagnose, and pregnant users, minors and people with chronic disease
+are referred to professionals (\tool{calc\_tdee} rejects users under 18).
+\emph{MCP security.} A local stdio server with six read-only tools has a small
+attack surface, but hosts that load several third-party servers remain exposed
+to tool poisoning~\cite{hou2025mcpsecurity}. A remote deployment would need
+authentication.
+\emph{Spec coverage.} 18 of 42 scenarios still lack tests because they depend on
+the LLM host; they are the main work item for the next change.
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+DietSense keeps the LLM out of the arithmetic. Domain computation sits behind a
+small, whitelisted MCP server whose outputs carry provenance, and a
+protocol-level number guard checks every draft reply against those outputs.
+Writing the behavior as OpenSpec scenarios first made safety and auditability
+claims testable and exposed a missing requirement during implementation. The
+prototype passes its conformance tests with sub-millisecond tool latency. Next,
+we will import the full Taiwanese nutrient database, build the LLM host, and
+run the planned accuracy and user studies.
+
+\section*{Acknowledgment}
+Generative AI tools were used to assist with code, specification drafting and
+editing of this manuscript; the author reviewed and takes responsibility for all
+content. Code and specifications: \url{https://github.com/[account]/[repository]}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

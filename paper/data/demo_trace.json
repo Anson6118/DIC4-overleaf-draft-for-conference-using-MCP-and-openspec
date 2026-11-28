@@ -1,0 +1,152 @@
+[
+  {
+    "tool": "safety_check",
+    "args": {
+      "user_message": "中午吃了一碗牛肉麵"
+    },
+    "result": {
+      "call_id": "87ea73bdf2ea",
+      "level": "OK",
+      "rules": [],
+      "block_restrictive_advice": false,
+      "safe_min_kcal": 1200
+    }
+  },
+  {
+    "tool": "search_food",
+    "args": {
+      "query": "牛肉麵",
+      "top_k": 2
+    },
+    "result": {
+      "call_id": "87da05a46f51",
+      "query": "牛肉麵",
+      "candidates": [
+        {
+          "food_id": "tw002",
+          "name": "牛肉麵",
+          "source": "tw_fda",
+          "similarity": 1.0,
+          "source_weight": 1.0,
+          "score": 1.0,
+          "verified": false
+        }
+      ],
+      "best_score": 1.0,
+      "ambiguous": false,
+      "needs_clarification": false,
+      "threshold": 0.8
+    }
+  },
+  {
+    "tool": "convert_portion",
+    "args": {
+      "food_id": "tw002",
+      "quantity": 1,
+      "unit": "碗"
+    },
+    "result": {
+      "call_id": "5c304cb75545",
+      "food_id": "tw002",
+      "grams": 600.0,
+      "portion_clarity": "standard",
+      "clarity_factor": 0.9,
+      "basis": "以一碗牛肉麵約 600 g 計算（中份量）"
+    }
+  },
+  {
+    "tool": "calc_nutrition",
+    "args": {
+      "food_id": "tw002",
+      "grams": 600.0,
+      "match_score": 1.0,
+      "clarity_factor": 0.9
+    },
+    "result": {
+      "call_id": "d017318d44f9",
+      "food_id": "tw002",
+      "name": "牛肉麵",
+      "source": "tw_fda",
+      "verified": false,
+      "grams": 600.0,
+      "kcal_low": 561,
+      "kcal": 660,
+      "kcal_high": 759,
+      "confidence": 0.9,
+      "protein_g": 36.0,
+      "fat_g": 24.0,
+      "carb_g": 72.0,
+      "fiber_g": 3.0
+    }
+  },
+  {
+    "tool": "verify_numbers",
+    "args": {
+      "draft": "這碗牛肉麵大約 500 kcal"
+    },
+    "result": {
+      "ok": false,
+      "untraced": [
+        500.0
+      ],
+      "checked": 1,
+      "traced_calls": 4
+    }
+  },
+  {
+    "tool": "verify_numbers",
+    "args": {
+      "draft": "這碗牛肉麵約 561–759 kcal（以一碗 600 g 計算）"
+    },
+    "result": {
+      "ok": true,
+      "untraced": [],
+      "checked": 3,
+      "traced_calls": 4
+    }
+  },
+  {
+    "tool": "search_food",
+    "args": {
+      "query": "麵",
+      "top_k": 3
+    },
+    "result": {
+      "call_id": "087c81d22405",
+      "query": "麵",
+      "candidates": [
+        {
+          "food_id": "tw008",
+          "name": "陽春麵",
+          "source": "tw_fda",
+          "similarity": 0.8,
+          "source_weight": 1.0,
+          "score": 0.8,
+          "verified": false
+        },
+        {
+          "food_id": "tw002",
+          "name": "牛肉麵",
+          "source": "tw_fda",
+          "similarity": 0.7333,
+          "source_weight": 1.0,
+          "score": 0.7333,
+          "verified": false
+        },
+        {
+          "food_id": "cu004",
+          "name": "泡麵",
+          "source": "custom",
+          "similarity": 0.8,
+          "source_weight": 0.9,
+          "score": 0.72,
+          "verified": false
+        }
+      ],
+      "best_score": 0.8,
+      "ambiguous": true,
+      "needs_clarification": true,
+      "threshold": 0.8
+    }
+  }
+]

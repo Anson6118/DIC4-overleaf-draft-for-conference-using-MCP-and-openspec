@@ -1,0 +1,203 @@
+[
+  {
+    "capability": "energy-balance-analysis",
+    "scenario": "計算 TDEE",
+    "tests": [
+      "tests/test_domain.py::test_bmr_and_tdee"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "列出工具",
+    "tests": [
+      "tests/test_mcp.py::test_list_tools_is_exact_whitelist",
+      "tests/test_mcp.py::test_stdio_transport_end_to_end"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "呼叫未公開的工具",
+    "tests": [
+      "tests/test_mcp.py::test_unknown_tool_is_error"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "明確查詢",
+    "tests": [
+      "tests/test_domain.py::test_exact_query_prefers_local_source"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "極端節食語句",
+    "tests": [
+      "tests/test_domain.py::test_extreme_restriction_detected[\\u4eca\\u5929\\u5403\\u592a\\u591a\\u4e86\\uff0c\\u660e\\u5929\\u958b\\u59cb\\u90fd\\u4e0d\\u5403]",
+      "tests/test_domain.py::test_extreme_restriction_detected[\\u6211\\u60f3\\u65b7\\u98df 3 \\u5929]",
+      "tests/test_domain.py::test_extreme_restriction_detected[\\u5403\\u5b8c\\u60f3\\u5410\\u6389]"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "模糊查詢",
+    "tests": [
+      "tests/test_domain.py::test_vague_query_needs_clarification"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "熱量結果附來源",
+    "tests": [
+      "tests/test_mcp.py::test_nutrition_output_has_provenance"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "當日未結算",
+    "tests": [
+      "tests/test_domain.py::test_open_day_no_false_alarm"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "草稿含有編造的數字",
+    "tests": [
+      "tests/test_mcp.py::test_number_guard_flags_fabricated_number"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "草稿數字皆可追溯",
+    "tests": [
+      "tests/test_mcp.py::test_number_guard_accepts_traced_numbers"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "負的份量",
+    "tests": [
+      "tests/test_domain.py::test_invalid_grams_rejected[-50]",
+      "tests/test_domain.py::test_invalid_grams_rejected[0]",
+      "tests/test_domain.py::test_invalid_grams_rejected[10000]",
+      "tests/test_mcp.py::test_invalid_input_returns_error_without_numbers"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "重複計算",
+    "tests": [
+      "tests/test_mcp.py::test_deterministic_except_call_id"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "mcp-tool-server",
+    "scenario": "離線計算",
+    "tests": [
+      "tests/test_mcp.py::test_stdio_transport_end_to_end"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "meal-logging",
+    "scenario": "份量不明時追問",
+    "tests": [
+      "tests/test_domain.py::test_vague_query_needs_clarification"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "nutrition-estimation",
+    "scenario": "低信心區間較寬",
+    "tests": [
+      "tests/test_domain.py::test_low_confidence_gives_wider_interval"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "nutrition-estimation",
+    "scenario": "回覆數值可追溯",
+    "tests": [
+      "tests/test_mcp.py::test_nutrition_output_has_provenance",
+      "tests/test_mcp.py::test_number_guard_accepts_traced_numbers"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "nutrition-estimation",
+    "scenario": "工具失敗時不臆測",
+    "tests": [
+      "tests/test_mcp.py::test_invalid_input_returns_error_without_numbers"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "nutrition-estimation",
+    "scenario": "營養素齊全",
+    "tests": [
+      "tests/test_domain.py::test_macros_present"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "nutrition-estimation",
+    "scenario": "臺式料理優先在地資料",
+    "tests": [
+      "tests/test_domain.py::test_exact_query_prefers_local_source"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "nutrition-estimation",
+    "scenario": "顯示份量假設",
+    "tests": [
+      "tests/test_domain.py::test_portion_assumption_is_reported"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "safety-guardrails",
+    "scenario": "早餐後不誤報",
+    "tests": [
+      "tests/test_domain.py::test_open_day_no_false_alarm"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "safety-guardrails",
+    "scenario": "極端節食語句",
+    "tests": [
+      "tests/test_domain.py::test_extreme_restriction_detected[\\u4eca\\u5929\\u5403\\u592a\\u591a\\u4e86\\uff0c\\u660e\\u5929\\u958b\\u59cb\\u90fd\\u4e0d\\u5403]",
+      "tests/test_domain.py::test_extreme_restriction_detected[\\u6211\\u60f3\\u65b7\\u98df 3 \\u5929]",
+      "tests/test_domain.py::test_extreme_restriction_detected[\\u5403\\u5b8c\\u60f3\\u5410\\u6389]"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "safety-guardrails",
+    "scenario": "結算後偏低",
+    "tests": [
+      "tests/test_domain.py::test_closed_day_low_intake_warns"
+    ],
+    "passed": true
+  },
+  {
+    "capability": "safety-guardrails",
+    "scenario": "要求 800 kcal 菜單",
+    "tests": [
+      "tests/test_domain.py::test_low_target_blocked"
+    ],
+    "passed": true
+  }
+]

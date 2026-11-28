@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "dietsense-tools": {
+      "command": ".venv/Scripts/python",
+      "args": ["-m", "mcp_server"]
+    }
+  }
+}

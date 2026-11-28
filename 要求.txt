@@ -1,0 +1,4 @@
+DIC4: overleaf draft for conference using MCP and openspec
+
+1. overleaf draft for IEEE conference
+2. openspec on github
